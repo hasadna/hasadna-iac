@@ -4,9 +4,15 @@ terraform {
   required_providers {
     google = {
       source = "hashicorp/google"
-      version = "5.40.0"
+    }
+    vault = {
+      source = "hashicorp/vault"
     }
   }
+}
+
+data "vault_generic_secret" "iac_bootstrap" {
+  path = "kv/Projects/iac/bootstrap"
 }
 
 provider "google" {
