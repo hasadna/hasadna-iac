@@ -230,7 +230,7 @@ locals {
       }
     }
     dear-child = {
-      db = {
+      db2 = {
         node = "rook"
         rook_storage_request_gi = 5
         create_pvc = false

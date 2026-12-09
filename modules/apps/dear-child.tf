@@ -31,3 +31,12 @@ resource "vault_kv_secret_v2" "dear_child_app" {
     TURNSTILE_SECRET_KEY = cloudflare_turnstile_widget.main.secret
   })
 }
+
+resource "cloudflare_dns_record" "dear_child" {
+  zone_id = var.cloudflare_zone_hasadna_org_il.zone_id
+  name    = "dear-child.${var.cloudflare_zone_hasadna_org_il.name}"
+  content   = "ingress.hasadna.org.il"
+  type    = "CNAME"
+  ttl = 1
+  proxied = true
+}
