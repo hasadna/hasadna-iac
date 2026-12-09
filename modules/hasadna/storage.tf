@@ -229,6 +229,13 @@ locals {
         rook_storage_request_gi = 5
       }
     }
+    dear-child = {
+      db = {
+        node = "rook"
+        rook_storage_request_gi = 5
+        create_pvc = false
+      }
+    }
     leafy = {
       db2 = {
         node = "rook"

@@ -33,12 +33,18 @@ locals {
         "knesset-mk-tracking": {}
       }
     }
+    "dear_child": {
+      "repos": {
+        "dear_child": {}
+      }
+    }
   }
 }
 
 resource "tls_private_key" "hasadna_k8s_deploy_keys" {
   for_each = local.hasadna_k8s_deploy_keys
   algorithm = "RSA"
+  rsa_bits = 4096
 }
 
 resource "github_repository_deploy_key" "hasadna_k8s" {
