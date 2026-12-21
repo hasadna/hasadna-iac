@@ -13,7 +13,7 @@ locals {
   stride_lite_lan_cidr           = "172.16.0.0/16"
   stride_lite_clickhouse_version = "26.10.3.7"
   # The 400 GB disk. Kamatera attaches the second disk as /dev/sdb; the
-  # provisioner refuses to format anything that already holds a filesystem.
+  # provisioner formats it only if it is about that size and blank.
   stride_lite_data_device = "/dev/sdb"
 
   stride_lite_clickhouse_config = <<-EOF
@@ -35,7 +35,8 @@ locals {
   EOF
 
   # Two users, both reachable only from the internal network. The API's is
-  # read-only (readonly=2 lets it set per-query limits, as the API does); the
+  # read-only (readonly=2 lets it set per-query limits, as the API does) and
+  # reads system tables for its /status and /ops pages; the
   # other runs the migrations and the ingest jobs. `default` is removed.
   stride_lite_clickhouse_users = <<-EOF
     <clickhouse>
@@ -49,7 +50,10 @@ locals {
                 <networks><ip>${local.stride_lite_lan_cidr}</ip></networks>
                 <profile>api</profile>
                 <quota>default</quota>
-                <grants><query>GRANT SELECT ON stride.*</query></grants>
+                <grants>
+                    <query>GRANT SELECT ON stride.*</query>
+                    <query>GRANT SELECT ON system.*</query>
+                </grants>
             </api>
             <stride>
                 <password_sha256_hex>${sha256(random_password.stride_lite_clickhouse["stride"].result)}</password_sha256_hex>
@@ -66,16 +70,55 @@ locals {
     set -euo pipefail
     export DEBIAN_FRONTEND=noninteractive
 
-    # The data disk, formatted once: it is the database, and reformatting it is
-    # the one destructive step here.
+    # The firewall first: the server has a public address, and whatever fails
+    # further down must fail behind it. SSH from the access point only;
+    # ClickHouse, its metrics and the node's metrics from the internal network
+    # only. Rules are added before the old ones are removed, never reset, so a
+    # later run does not open the server or cut its own connection.
+    command -v ufw >/dev/null || { apt-get update; apt-get install -y ufw; }
+    SSH_RULE="allow from ${var.hasadna_ssh_access_point_public_ip} to any port 22 proto tcp"
+    LAN_RULE="allow from ${local.stride_lite_lan_cidr} to ${local.stride_lite_lan_ip} port 8123,9000,9100,9363 proto tcp"
+    ufw $SSH_RULE
+    ufw $LAN_RULE
+    ufw default allow outgoing
+    ufw default deny incoming
+    ufw default deny routed
+    ufw --force enable
+    ufw show added | sed -n 's/^ufw //p' | while read -r rule; do
+      [ "$rule" = "$SSH_RULE" ] || [ "$rule" = "$LAN_RULE" ] || ufw --force delete $rule </dev/null
+    done
+
+    # The data disk, formatted once: it is the database, and formatting it is the
+    # one destructive step here. Either it already carries our label, or it has to
+    # be the size we ordered and read as zeros. blkid alone cannot say that: it
+    # exits the same way for a blank disk and for one it could not read.
     DEV=${local.stride_lite_data_device}
-    blkid "$DEV" >/dev/null 2>&1 || mkfs.ext4 -L clickhouse "$DEV"
+    if [ "$(blkid -p -s LABEL -o value "$DEV")" != clickhouse ]; then
+      gb=$(( $(blockdev --getsize64 "$DEV") / 1000000000 ))
+      if [ "$gb" -lt 380 ] || [ "$gb" -gt 450 ]; then
+        echo "$DEV is $gb GB, not the 400 GB data disk: not formatting it" >&2; exit 1
+      fi
+      if ! cmp -n 16777216 "$DEV" /dev/zero; then
+        echo "$DEV is not blank, or could not be read: not formatting it" >&2; exit 1
+      fi
+      mkfs.ext4 -L clickhouse "$DEV"
+    fi
     mkdir -p /var/lib/clickhouse
     grep -q '^LABEL=clickhouse ' /etc/fstab || echo 'LABEL=clickhouse /var/lib/clickhouse ext4 defaults,noatime 0 2' >> /etc/fstab
+    systemctl daemon-reload
     mount -a
+    mounted=$(findmnt -nro SOURCE --mountpoint /var/lib/clickhouse || true)
+    if [ "$mounted" != "$DEV" ]; then
+      echo "/var/lib/clickhouse is on '$mounted', not $DEV: not starting ClickHouse" >&2; exit 1
+    fi
+    # The same condition at every boot: without the disk ClickHouse would start
+    # empty, on the system disk.
+    mkdir -p /etc/systemd/system/clickhouse-server.service.d
+    printf '[Unit]\nRequiresMountsFor=/var/lib/clickhouse\n' > /etc/systemd/system/clickhouse-server.service.d/data-disk.conf
+    systemctl daemon-reload
 
     apt-get update
-    apt-get install -y apt-transport-https ca-certificates curl gnupg ufw prometheus-node-exporter
+    apt-get install -y apt-transport-https ca-certificates curl gnupg prometheus-node-exporter
     curl -fsSL https://packages.clickhouse.com/rpm/lts/repodata/repomd.xml.key | gpg --dearmor --yes -o /usr/share/keyrings/clickhouse-keyring.gpg
     echo "deb [signed-by=/usr/share/keyrings/clickhouse-keyring.gpg] https://packages.clickhouse.com/deb stable main" > /etc/apt/sources.list.d/clickhouse.list
     apt-get update
@@ -94,16 +137,27 @@ locals {
 
     echo 'ARGS="--web.listen-address=${local.stride_lite_lan_ip}:9100"' > /etc/default/prometheus-node-exporter
     systemctl restart prometheus-node-exporter
+  EOF
 
-    # SSH from the access point only; ClickHouse, its metrics and the node's
-    # metrics from the internal network only. Nothing is open to the internet.
-    ufw --force reset
-    ufw default allow outgoing
-    ufw default deny incoming
-    ufw default deny routed
-    ufw allow in from ${var.hasadna_ssh_access_point_public_ip} to any port 22 proto tcp
-    ufw allow in from ${local.stride_lite_lan_cidr} to ${local.stride_lite_lan_ip} port 8123,9000,9363,9100 proto tcp
-    ufw --force enable
+  stride_lite_ssh_access = <<-EOF
+    set -euo pipefail
+    cd ~/.ssh
+    IP=${kamatera_server.stride_lite.public_ips[0]}
+    ID=${kamatera_server.stride_lite.id}
+    printf 'HostName %s\nUser root\nUserKnownHostsFile ~/.ssh/stride-lite.known_hosts\nStrictHostKeyChecking yes\n' "$IP" > stride-lite.conf
+    grep -qs '^Host stride-lite$' config || printf '\nHost stride-lite\n  Include stride-lite.conf\n' >> config
+
+    if ! grep -qsxF "# $ID $IP" stride-lite.known_hosts; then
+      # A new server may not answer yet.
+      for _ in $(seq 30); do
+        keys=$(ssh-keyscan -T 5 "$IP" 2>/dev/null || true)
+        [ -z "$keys" ] || break
+        sleep 5
+      done
+      [ -n "$keys" ] || { echo "no SSH host key from $IP" >&2; exit 1; }
+      printf '# %s %s\n%s\n' "$ID" "$IP" "$keys" > stride-lite.known_hosts
+    fi
+    scp authorized_keys stride-lite:.ssh/authorized_keys
   EOF
 }
 
@@ -140,9 +194,15 @@ resource "random_password" "stride_lite_clickhouse" {
   special  = false
 }
 
+# `ssh stride-lite` on the access point. The address and the host key are in files
+# of their own, which a new server overwrites. The key is taken from the network
+# once per server and checked on every connection after that, so a key that
+# changes under the same server fails instead of being accepted.
 resource "null_resource" "stride_lite_ssh_access_point" {
   depends_on = [kamatera_server.stride_lite, var.hasadna_ssh_access_point_provision]
   triggers = {
+    server          = kamatera_server.stride_lite.id
+    address         = kamatera_server.stride_lite.public_ips[0]
     authorized_keys = var.hasadna_authorized_keys
     version         = 1
   }
@@ -152,29 +212,15 @@ resource "null_resource" "stride_lite_ssh_access_point" {
       private_key = var.ssh_private_key
       port        = var.hasadna_ssh_access_point_ssh_port
     }
-    inline = [
-      <<EOF
-if ! cat .ssh/config | grep "Host stride-lite"; then
-echo "
-Host stride-lite
-  HostName ${kamatera_server.stride_lite.public_ips[0]}
-  User root
-" >> .ssh/config
-fi &&\
-if ! cat .ssh/known_hosts | grep "^# stride-lite"; then
-  echo "# stride-lite" >> .ssh/known_hosts &&\
-  ssh-keyscan -H ${kamatera_server.stride_lite.public_ips[0]} >> .ssh/known_hosts
-fi &&\
-scp .ssh/authorized_keys stride-lite:.ssh/authorized_keys
-EOF
-    ]
+    inline = ["echo '${base64encode(local.stride_lite_ssh_access)}' | base64 -d | bash"]
   }
 }
 
-# Runs again whenever the script, the version or a password changes.
+# Runs again whenever the server, the script, the version or a password changes.
 resource "null_resource" "stride_lite_clickhouse" {
   depends_on = [null_resource.stride_lite_ssh_access_point]
   triggers = {
+    server    = kamatera_server.stride_lite.id
     provision = sha256(local.stride_lite_provision)
   }
   provisioner "remote-exec" {
@@ -266,6 +312,8 @@ resource "vault_kv_secret_v2" "stride_lite" {
   })
 }
 
+# /status queries ClickHouse, so it fails when the database is down; /healthz
+# answers for the API's process alone.
 resource "statuscake_uptime_check" "stride_lite" {
   name           = "stride-lite-api"
   check_interval = 60 * 5
@@ -279,7 +327,7 @@ resource "statuscake_uptime_check" "stride_lite" {
     user_agent       = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36 (hasadna-iac apps-sites statuscake)"
   }
   monitored_resource {
-    address = "https://open-bus-api.${var.cloudflare_zone_hasadna_org_il.name}/healthz"
+    address = "https://open-bus-api.${var.cloudflare_zone_hasadna_org_il.name}/status"
   }
   contact_groups = ["35660"] # DevOps contact group
 }
