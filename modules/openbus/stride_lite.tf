@@ -139,6 +139,18 @@ locals {
     systemctl restart prometheus-node-exporter
   EOF
 
+  stride_lite_first_login = <<-EOF
+    set -eu
+    mkdir -p ~/.ssh
+    echo '${base64encode(var.hasadna_authorized_keys)}' | base64 -d > ~/.ssh/authorized_keys
+    chmod 700 ~/.ssh
+    chmod 600 ~/.ssh/authorized_keys
+    # sshd keeps the first value it reads, so this file has to sort first.
+    echo 'PasswordAuthentication no' > /etc/ssh/sshd_config.d/00-keys-only.conf
+    sshd -t
+    systemctl restart ssh
+  EOF
+
   stride_lite_ssh_access = <<-EOF
     set -euo pipefail
     cd ~/.ssh
@@ -170,7 +182,7 @@ resource "kamatera_server" "stride_lite" {
   # The second disk is ClickHouse's data; the database is about 270 GB.
   disk_sizes_gb = [30, 400]
   billing_cycle = "monthly"
-  image_id      = "ubuntu"
+  image_id      = var.kamatera_image_israel_ubuntu_2404_id
 
   # wan for the way out: ClickHouse reads the SIRI and GTFS archives from S3
   # itself. Its firewall admits nothing from it but SSH from the access point.
@@ -194,12 +206,40 @@ resource "random_password" "stride_lite_clickhouse" {
   special  = false
 }
 
+# The one login with the password Kamatera generated, from wherever Terraform
+# runs, as rke2_init_ssh does for a new node. It installs the access point's key
+# and turns password logins off; every later connection is the access point's.
+resource "null_resource" "stride_lite_first_login" {
+  triggers = {
+    server = kamatera_server.stride_lite.id
+  }
+  provisioner "local-exec" {
+    interpreter = ["bash", "-c"]
+    environment = {
+      SSHPASS = kamatera_server.stride_lite.generated_password
+      IP      = kamatera_server.stride_lite.public_ips[0]
+      SETUP   = local.stride_lite_first_login
+    }
+    # Only ssh's own failure, 255, is retried: a new server may not answer yet.
+    command = <<-EOF
+      for _ in $(seq 30); do
+        rc=0
+        sshpass -e ssh -o ConnectTimeout=10 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "root@$IP" "$SETUP" || rc=$?
+        [ "$rc" = 255 ] || exit "$rc"
+        sleep 10
+      done
+      echo "no SSH from $IP" >&2
+      exit 1
+    EOF
+  }
+}
+
 # `ssh stride-lite` on the access point. The address and the host key are in files
 # of their own, which a new server overwrites. The key is taken from the network
 # once per server and checked on every connection after that, so a key that
 # changes under the same server fails instead of being accepted.
 resource "null_resource" "stride_lite_ssh_access_point" {
-  depends_on = [kamatera_server.stride_lite, var.hasadna_ssh_access_point_provision]
+  depends_on = [null_resource.stride_lite_first_login, var.hasadna_ssh_access_point_provision]
   triggers = {
     server          = kamatera_server.stride_lite.id
     address         = kamatera_server.stride_lite.public_ips[0]
