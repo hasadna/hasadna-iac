@@ -174,11 +174,6 @@ locals {
         rook_shared = true
         rook_storage_request_gi = 20
       }
-      # stride-lite's jobs pod: the first load's resumable state, a few lines.
-      stride-lite-jobs = {
-        node = "rook"
-        rook_storage_request_gi = 1
-      }
     }
     forum = {
       discourse2 = {
