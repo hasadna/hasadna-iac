@@ -21,6 +21,33 @@ locals {
         <listen_host>127.0.0.1</listen_host>
         <listen_host>${local.stride_lite_lan_ip}</listen_host>
         <logger><level>warning</level></logger>
+        <!-- Dates are read and written in UTC, whatever the server's clock is set to. -->
+        <timezone>UTC</timezone>
+        <!-- The packaged config keeps these system log tables with no TTL, and they
+             grow without bound. The API reads none of them. -->
+        <query_log remove="1"/>
+        <trace_log remove="1"/>
+        <query_thread_log remove="1"/>
+        <query_views_log remove="1"/>
+        <part_log remove="1"/>
+        <background_schedule_pool_log remove="1"/>
+        <text_log remove="1"/>
+        <metric_log remove="1"/>
+        <error_log remove="1"/>
+        <instrumentation_trace_log remove="1"/>
+        <query_metric_log remove="1"/>
+        <asynchronous_metric_log remove="1"/>
+        <iceberg_metadata_log remove="1"/>
+        <delta_lake_metadata_log remove="1"/>
+        <opentelemetry_span_log remove="1"/>
+        <crash_log remove="1"/>
+        <processors_profile_log remove="1"/>
+        <asynchronous_insert_log remove="1"/>
+        <backup_log remove="1"/>
+        <s3queue_log remove="1"/>
+        <blob_storage_log remove="1"/>
+        <aggregated_zookeeper_log remove="1"/>
+        <zookeeper_connection_log remove="1"/>
         <!-- The mark cache counts against the server's memory; its default is 5 GiB. -->
         <mark_cache_size>1073741824</mark_cache_size>
         <!-- Read by the cluster's Prometheus (hasadna-k8s apps/monitoring). -->
