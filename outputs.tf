@@ -8,6 +8,10 @@ output "rke2_ssh_config" {
   sensitive = true
 }
 
+output "openbus_stride_public_cloudfront_url" {
+  value = module.openbus.stride_public_cloudfront_url
+}
+
 output "openbus_stride_db_backup_check_url" {
   value = module.openbus.stride_db_backup_check_url
 }
