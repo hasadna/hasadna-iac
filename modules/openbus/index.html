@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenBus data files</title>
+  <meta name="description" content="File paths for the daily GTFS archive, the latest Stride database backup and SIRI data collected every minute.">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --paper: #fff;
+      --ink: #142d35;
+      --muted: #50656d;
+      --accent: #006c63;
+      --line: #d2dfe0;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #101d21;
+        --ink: #eff7f6;
+        --muted: #b1c5cb;
+        --accent: #74ded0;
+        --line: #364c52;
+      }
+    }
+
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font: 1rem/1.55 system-ui, sans-serif;
+    }
+    main {
+      max-width: 56rem;
+      margin: 0 auto;
+      padding: clamp(2rem, 7vw, 5rem) clamp(1rem, 5vw, 3rem);
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: .5rem 2rem;
+      padding-bottom: 1.4rem;
+      border-bottom: 3px solid var(--accent);
+    }
+    h1, h2, p, ul { margin: 0; }
+    h1 { font-size: clamp(1.85rem, 5vw, 2.6rem); line-height: 1.15; letter-spacing: -.045em; }
+    h2 { font-size: 1.2rem; line-height: 1.35; letter-spacing: -.02em; }
+    code { font: .94em/1.6 ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace; }
+    header code, section p { color: var(--muted); }
+    section {
+      display: grid;
+      grid-template-columns: 14rem minmax(0, 1fr);
+      gap: 1.5rem;
+      padding: 2rem 0;
+    }
+    section + section { border-top: 1px solid var(--line); }
+    h2 + p { margin-top: .25rem; font-size: .94rem; }
+    .path { font-weight: 600; overflow-wrap: anywhere; user-select: all; }
+    .path span, a, li::marker { color: var(--accent); }
+    .path + p { margin-top: .75rem; }
+    ul { margin-top: .45rem; padding-left: 1.25rem; overflow-wrap: anywhere; }
+    li { padding-left: .2rem; }
+    li + li { margin-top: .2rem; }
+    a { text-underline-offset: .22em; text-decoration-thickness: .1em; }
+    a:hover { color: var(--ink); }
+    a:focus-visible { outline: 2px solid var(--accent); outline-offset: 5px; }
+    @media (max-width: 48rem) {
+      section { grid-template-columns: minmax(0, 1fr); gap: .85rem; padding: 1.5rem 0; }
+      .path span { display: inline-block; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>OpenBus data files</h1>
+      <code>openbus-stride-public</code>
+    </header>
+
+    <section>
+      <div>
+        <h2>GTFS archive</h2>
+        <p>Downloaded daily</p>
+      </div>
+      <div>
+        <code class="path">gtfs_archive/<span>YYYY/MM/DD</span>/</code>
+        <p>The archive goes back to around 2022, with some dates missing.</p>
+        <p>Each dated directory contains four files.</p>
+        <ul>
+          <li><code>ClusterToLine.zip</code></li>
+          <li><code>israel-public-transportation.zip</code></li>
+          <li><code>Tariff.zip</code></li>
+          <li><code>TripIdToDate.zip</code></li>
+        </ul>
+      </div>
+    </section>
+
+    <section>
+      <div>
+        <h2>Stride database</h2>
+        <p>Latest backup</p>
+      </div>
+      <div>
+        <a href="stride_db.sql.zst" download><code class="path">stride_db.sql.zst</code></a>
+      </div>
+    </section>
+
+    <section>
+      <div>
+        <h2>SIRI archive</h2>
+        <p>Downloaded every minute</p>
+      </div>
+      <div>
+        <code class="path">stride-siri-requester/<wbr><span>YYYY/MM/DD/HH/mm</span>.br</code>
+        <p><code>MM</code> is the month, <code>HH</code> is the hour and <code>mm</code> is the minute.</p>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

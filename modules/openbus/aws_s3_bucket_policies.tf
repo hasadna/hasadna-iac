@@ -14,14 +14,26 @@ resource "aws_s3_bucket_policy" "openbus_stride_public" {
         }
       },
       {
-        # Also prevent direct downloads using IAM credentials or presigned S3 URLs.
-        Sid       = "DenyDirectObjectReads"
+        # Terraform needs s3:GetObject for HeadObject on the index only.
+        Sid         = "DenyDirectObjectReads"
+        Effect      = "Deny"
+        Principal   = "*"
+        Action      = ["s3:GetObject", "s3:GetObjectVersion"]
+        NotResource = local.stride_index_arn
+        Condition = {
+          ArnNotEquals = { "AWS:SourceArn" = aws_cloudfront_distribution.openbus_stride_public.arn }
+        }
+      },
+      {
+        # Require signed headers for direct IAM reads, blocking presigned URLs.
+        Sid       = "DenyIndexReadsWithoutSignedHeaders"
         Effect    = "Deny"
         Principal = "*"
         Action    = ["s3:GetObject", "s3:GetObjectVersion"]
-        Resource  = "${aws_s3_bucket.openbus_stride_public.arn}/*"
+        Resource  = local.stride_index_arn
         Condition = {
-          ArnNotEquals = { "AWS:SourceArn" = aws_cloudfront_distribution.openbus_stride_public.arn }
+          ArnNotEquals    = { "AWS:SourceArn" = aws_cloudfront_distribution.openbus_stride_public.arn }
+          StringNotEquals = { "s3:authType" = "REST-HEADER" }
         }
       },
     ]

@@ -195,33 +195,39 @@ def main_shell():
         f.write(vault_read(vault_addr, vault_token, f'Projects/k8s/auth-pinniped-kubeconfig')['kubeconfig'])
     subprocess.check_call(['kubectl', 'auth', 'whoami'], env={**os.environ, 'KUBECONFIG': os.path.join(tempdir, 'kubeconfig')})
     backend_config = vault_read(vault_addr, vault_token, 'Projects/iac/terraform_')['backend-config']
-    subprocess.check_call(
-        ['terraform', 'init', '-backend-config=' + backend_config],
-        env={**os.environ, 'VAULT_ADDR': vault_addr, 'VAULT_TOKEN': vault_token},
-        cwd=os.path.expanduser('~/hasadna-iac')
-    )
-    ssh_configs = []
-    for key in ['rke2_ssh_config', 'openbus_stride_db_ssh_config']:
-        ssh_configs.append(subprocess.check_output(['terraform', 'output', '-raw', key], env={
-            **os.environ,
-            'VAULT_ADDR': vault_addr,
-            'VAULT_TOKEN': vault_token
-        }, cwd=os.path.expanduser('~/hasadna-iac')).decode().strip())
-    init_ssh_config(tempdir, data['ssh_private_key']['value'], "\n".join(ssh_configs), vault_addr, vault_token)
-    with open(os.path.join(tempdir, 'env'), 'w') as f:
-        f.write(subprocess.check_output(['python', os.path.expanduser('~/hasadna-iac/bin/get_secret_envvars.py')], env={
-            **os.environ,
-            'VAULT_ADDR': vault_addr,
-            'VAULT_TOKEN': vault_token
-        }, cwd=os.path.expanduser('~/hasadna-iac')).decode())
-        f.write(dedent(f'''
-            export VAULT_ADDR={vault_addr}
-            export VAULT_TOKEN={vault_token}
-            export PRIVATE_KEY=
-            export KUBECONFIG={os.path.join(tempdir, 'kubeconfig')}
-            export TF_VAR_rke2_kubeconfig_path={os.path.join(tempdir, 'kubeconfig')}
-            export GITHUB_TOKEN={data['github_token']['value']}
-        '''))
+    try:
+        subprocess.check_call(
+            ['terraform', 'init', '-backend-config=' + backend_config],
+            env={**os.environ, 'VAULT_ADDR': vault_addr, 'VAULT_TOKEN': vault_token},
+            cwd=os.path.expanduser('~/hasadna-iac')
+        )
+    except subprocess.CalledProcessError:
+        print('Terraform init failed')
+        print('Try to run it manually and then continue initialization by running:')
+        print('bin/docker_entrypoint.sh shell')
+    else:
+        ssh_configs = []
+        for key in ['rke2_ssh_config', 'openbus_stride_db_ssh_config']:
+            ssh_configs.append(subprocess.check_output(['terraform', 'output', '-raw', key], env={
+                **os.environ,
+                'VAULT_ADDR': vault_addr,
+                'VAULT_TOKEN': vault_token
+            }, cwd=os.path.expanduser('~/hasadna-iac')).decode().strip())
+        init_ssh_config(tempdir, data['ssh_private_key']['value'], "\n".join(ssh_configs), vault_addr, vault_token)
+        with open(os.path.join(tempdir, 'env'), 'w') as f:
+            f.write(subprocess.check_output(['python', os.path.expanduser('~/hasadna-iac/bin/get_secret_envvars.py')], env={
+                **os.environ,
+                'VAULT_ADDR': vault_addr,
+                'VAULT_TOKEN': vault_token
+            }, cwd=os.path.expanduser('~/hasadna-iac')).decode())
+            f.write(dedent(f'''
+                export VAULT_ADDR={vault_addr}
+                export VAULT_TOKEN={vault_token}
+                export PRIVATE_KEY=
+                export KUBECONFIG={os.path.join(tempdir, 'kubeconfig')}
+                export TF_VAR_rke2_kubeconfig_path={os.path.join(tempdir, 'kubeconfig')}
+                export GITHUB_TOKEN={data['github_token']['value']}
+            '''))
 
 
 def main(cmd, *args):

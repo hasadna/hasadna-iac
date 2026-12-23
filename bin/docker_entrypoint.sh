@@ -10,7 +10,9 @@ trap 'echo "Cleaning up..."; rm -rf $TEMPDIR' EXIT
   python hasadna-iac/bin/docker_entrypoint.py "$@"
 )
 if [ "$1" == "shell" ]; then
-  . $TEMPDIR/env
+  if [ -e $TEMPDIR/env ]; then
+    . $TEMPDIR/env
+  fi
   cd /home/atlantis/hasadna-iac
   bash
 fi
