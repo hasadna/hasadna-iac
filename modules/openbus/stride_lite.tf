@@ -162,7 +162,9 @@ locals {
     systemctl enable clickhouse-server
     systemctl restart clickhouse-server
 
-    echo 'ARGS="--web.listen-address=${local.stride_lite_lan_ip}:9100"' > /etc/default/prometheus-node-exporter
+    # --collector.systemd, which is off by default, so that a failed
+    # clickhouse-server unit shows in the cluster's alerts.
+    echo 'ARGS="--web.listen-address=${local.stride_lite_lan_ip}:9100 --collector.systemd"' > /etc/default/prometheus-node-exporter
     systemctl restart prometheus-node-exporter
   EOF
 
@@ -302,9 +304,11 @@ resource "null_resource" "stride_lite_clickhouse" {
   }
 }
 
-# A copy of the built database, in ClickHouse's own backup format: restoring it takes
-# an hour where rebuilding from openbus-stride-public takes days. Public-read like that
-# bucket, since everything in it is already public.
+# A copy of the built database, in ClickHouse's own backup format: a restore reads
+# about 270 GB and parses nothing, where rebuilding from openbus-stride-public takes
+# days. How long a restore takes on this server has not been measured. Public-read
+# like that bucket, since everything in it is already public; so anyone can download
+# it, and what leaves AWS is billed to this account.
 resource "aws_s3_bucket" "clickhouse_backup" {
   bucket = "openbus-clickhouse-backup"
 }
@@ -377,24 +381,4 @@ resource "vault_kv_secret_v2" "stride_lite" {
     aws_secret_access_key      = aws_iam_access_key.clickhouse_backup.secret
     backup_bucket              = aws_s3_bucket.clickhouse_backup.bucket
   })
-}
-
-# /status queries ClickHouse, so it fails when the database is down; /healthz
-# answers for the API's process alone.
-resource "statuscake_uptime_check" "stride_lite" {
-  name           = "stride-lite-api"
-  check_interval = 60 * 5
-  confirmation   = 3
-  trigger_rate   = 5
-  http_check {
-    status_codes     = [204, 205, 206, 303, 400, 401, 403, 404, 405, 406, 408, 410, 413, 444, 429, 494, 495, 496, 499, 500, 501, 502, 503, 504, 505, 506, 507, 508, 509, 510, 511, 521, 522, 523, 524, 520, 598, 599]
-    validate_ssl     = true
-    follow_redirects = true
-    timeout          = 40
-    user_agent       = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36 (hasadna-iac apps-sites statuscake)"
-  }
-  monitored_resource {
-    address = "https://open-bus-api.${var.cloudflare_zone_hasadna_org_il.name}/status"
-  }
-  contact_groups = ["35660"] # DevOps contact group
 }
