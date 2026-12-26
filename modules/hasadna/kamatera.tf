@@ -22,3 +22,7 @@ locals {
 #     bit = 23
 #   }
 # }
+
+output "kamatera_image_israel_ubuntu_2404_id" {
+  value = local.kamatera_image_israel_ubuntu_2404_id
+}
