@@ -9,8 +9,11 @@
 # change to the server is a change to this file.
 
 locals {
-  stride_lite_lan_ip             = "172.16.0.17"
-  stride_lite_lan_cidr           = "172.16.0.0/16"
+  # lan-82145-hasadna is a /23 (docs/canal.md). Kamatera gives the rke2 nodes
+  # addresses in 172.16.0.x (controlplane1 is .17), so this one is in the half
+  # nothing is known to use. To be confirmed by whoever manages the network.
+  stride_lite_lan_ip             = "172.16.1.16"
+  stride_lite_lan_cidr           = "172.16.0.0/23"
   stride_lite_clickhouse_version = "26.10.3.7"
   # The 400 GB disk. Kamatera attaches the second disk as /dev/sdb; the
   # provisioner formats it only if it is about that size and blank.
