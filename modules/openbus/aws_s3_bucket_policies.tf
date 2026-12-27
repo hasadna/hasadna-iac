@@ -14,6 +14,19 @@ resource "aws_s3_bucket_policy" "openbus_stride_public" {
         }
       },
       {
+        # Without it S3 answers 403 for a key that does not exist, and a client
+        # cannot tell a missing file from a forbidden one. CloudFront forwards
+        # only GET and HEAD of an object, so this lists nothing to anyone.
+        Sid       = "AllowCloudFrontNotFound"
+        Effect    = "Allow"
+        Principal = { Service = "cloudfront.amazonaws.com" }
+        Action    = "s3:ListBucket"
+        Resource  = aws_s3_bucket.openbus_stride_public.arn
+        Condition = {
+          ArnEquals = { "AWS:SourceArn" = aws_cloudfront_distribution.openbus_stride_public.arn }
+        }
+      },
+      {
         # Terraform needs s3:GetObject for HeadObject on the index only.
         Sid         = "DenyDirectObjectReads"
         Effect      = "Deny"
