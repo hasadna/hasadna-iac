@@ -11,5 +11,5 @@ resource "github_actions_secret" "cloudflare_account_id" {
   plaintext_value = data.vault_generic_secret.iac_cloudflare.data.hasadna_account_id
 }
 
-# create cloudflare api token named "hasadna walky doggy CI" with pages write permission for hasadna account
+# create cloudflare api token named "hasadna walky doggy CI" with workers edit template, limited to relevant account/domain
 # store it in github actions secret for walky-doggy repo under the name CLOUDFLARE_API_TOKEN
