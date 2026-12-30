@@ -14,6 +14,13 @@ locals {
       name     = "stride-api-gtfs-rides"
       url      = "https://open-bus-stride-api.hasadna.org.il/gtfs_rides/list?order_by=id%20desc"
       disabled = false
+    },
+    {
+      # stride-lite (stride_lite.tf). /status queries ClickHouse, so it fails
+      # when the database is down; /healthz answers for the API's process alone.
+      name     = "stride-lite-api-status"
+      url      = "https://open-bus-api.hasadna.org.il/status"
+      disabled = false
     }
   ]
 }

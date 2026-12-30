@@ -25,3 +25,7 @@ variable "cloudflare_zone_hasadna_org_il" {
 variable "cluster_ingress_hostname" {
   type = string
 }
+
+variable "kamatera_image_israel_ubuntu_2404_id" {
+  type = string
+}

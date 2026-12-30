@@ -8,9 +8,10 @@ output "kubernetes_tf_outputs" {
     {
       openbus-ingress-nginx-configuration-snippet = data.vault_kv_secret_v2.openbus_ingress_nginx_configuration_snippet.data["snippet"],
       openbus-ingress-nginx-denylist-source-range = data.vault_kv_secret_v2.openbus_ingress_nginx_configuration_snippet.data["denylist"],
+      stride-lite-clickhouse-ip                   = local.stride_lite_lan_ip,
     },
     {
-      for name in concat(local.ingress_names, ["open-bus-stride-api"]):
+      for name in concat(local.ingress_names, ["open-bus-stride-api", "open-bus-api"]):
         "ingress-${name}" => "${name}.${var.cloudflare_zone_hasadna_org_il.name}"
     }
   )

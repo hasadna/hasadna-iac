@@ -21,6 +21,7 @@ module "openbus" {
   ssh_private_key = var.ssh_private_key
   cloudflare_zone_hasadna_org_il = module.hasadna.cloudflare_zone_hasadna_org_il
   cluster_ingress_hostname = module.hasadna.rke2_cluster_ingress_hostname
+  kamatera_image_israel_ubuntu_2404_id = module.hasadna.kamatera_image_israel_ubuntu_2404_id
 }
 
 module "datacity" {
